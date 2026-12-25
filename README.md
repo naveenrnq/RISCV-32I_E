@@ -1,62 +1,84 @@
-# RISC-V Pipeline Processor
+# RV32I 5-Stage Pipelined RISC-V Processor (Verilog)
 
-This project implements a RISC-V pipeline processor in Verilog. The design follows a classic five-stage pipeline architecture, consisting of the following stages:
+A 32-bit RISC-V (RV32I) processor written from scratch in Verilog, built around the classic five-stage pipeline with data forwarding between stages.
 
-1. **Fetch**: This stage fetches instructions from memory based on the program counter.
-2. **Decode**: This stage decodes the fetched instruction and reads the necessary register values from the register file.
-3. **Execute**: This stage performs arithmetic and logical operations using the ALU and manages control signals for the next stages.
-4. **Memory**: This stage handles read and write operations to the data memory based on the control signals from the execute stage.
-5. **Write Back**: This stage writes the results back to the register file.
+![Language](https://img.shields.io/badge/HDL-Verilog-blue) ![ISA](https://img.shields.io/badge/ISA-RISC--V%20RV32I-orange) ![Pipeline](https://img.shields.io/badge/pipeline-5%20stage-green) ![Status](https://img.shields.io/badge/status-in%20progress-yellow)
 
-## Project Structure
+## Architecture
 
-The project is organized into the following directories:
-
-- **src**: Contains the Verilog source files for the RISC-V pipeline processor.
-  - `top.v`: Main module that instantiates all pipeline stages.
-  - `fetch.v`: Implements the fetch stage.
-  - `decode.v`: Implements the decode stage.
-  - `execute.v`: Implements the execute stage.
-  - `data_memory.v`: Models the data memory.
-  - `write_back_cycle.v`: Manages the write-back stage.
-  - `hazard.v`: Implements hazard detection logic.
-  - `alu.v`: Implements the arithmetic logic unit (ALU).
-  - `control_unit.v`: Generates control signals for the pipeline stages.
-  - `reg_file.v`: Implements the register file.
-  - `inst_memory.v`: Models the instruction memory.
-  - `imm_extend.v`: Handles immediate value extension.
-  - `mux2x1.v`: Implements a 2-to-1 multiplexer.
-  - `mux3x1.v`: Implements a 3-to-1 multiplexer.
-  - `mux4x1.v`: Implements a 4-to-1 multiplexer.
-  - `d_ff.v`: Implements a D flip-flop.
-  - `program_counter.v`: Implements the program counter.
-  - `pc_increment.v`: Increments the program counter.
-  - `data_Memory.v`: Models the data memory.
-
-- **testbench**: Contains the testbench for the RISC-V pipeline processor.
-  - `riscv_pipeline_tb.v`: Provides stimulus and checks outputs to verify the design.
-
-- **scripts**: Contains scripts for automation.
-  - `run_simulation.sh`: Automates the simulation process.
-
-- **Makefile**: Contains build instructions for the project.
-
-## Setup Instructions
-
-1. Clone the repository to your local machine.
-2. Navigate to the project directory.
-3. Use the provided Makefile to compile the Verilog files and run the simulation.
-
-## Usage
-
-To run the simulation, execute the following command in the terminal:
-
-```bash
-make run
+```mermaid
+flowchart LR
+    IF["IF<br/>Fetch<br/>PC, instruction memory"] --> ID["ID<br/>Decode<br/>control unit, register file, immediates"]
+    ID --> EX["EX<br/>Execute<br/>ALU, branch compare, target address"]
+    EX --> MEM["MEM<br/>Memory<br/>data memory, byte and half-word access"]
+    MEM --> WB["WB<br/>Write back<br/>result select"]
+    WB -. "write to register file" .-> ID
+    MEM -. "forward (2'b10)" .-> EX
+    WB -. "forward (2'b01)" .-> EX
 ```
 
-This will compile the Verilog files and execute the testbench, providing output for verification.
+| Stage | Module | What it does |
+|---|---|---|
+| Fetch | `fetch.v` | Program counter, PC + 4, next-PC select (PC + 4, branch or jump target, JALR target), instruction memory read |
+| Decode | `decode.v`, `control_unit.v`, `reg_file.v`, `imm_extend.v` | Decodes opcode, funct3 and funct7 into control signals, reads two source registers, builds I, S, B, U and J immediates |
+| Execute | `execute.v`, `alu.v` | 16-operation ALU, branch condition check, branch and jump target address |
+| Memory | `data_memory.v` | 1K-word data memory with byte, half-word and word stores and loads |
+| Write back | `write_back_cycle.v` | Selects the ALU result, load data or PC + 4 to write back |
+| Hazards | `hazard.v` | Forwards results from the MEM and WB stages to both ALU inputs (x0 excluded) |
 
-## Details
+## Supported instructions
 
-This implementation adheres to the RISC-V architecture specifications and includes features such as hazard detection and immediate value handling. The design is modular, allowing for easy modifications and extensions.
+The control unit decodes 37 of the 40 RV32I base instructions.
+
+| Type | Instructions |
+|---|---|
+| R-type | `ADD` `SUB` `AND` `OR` `XOR` `SLL` `SRL` `SRA` `SLT` `SLTU` |
+| I-type ALU | `ADDI` `ANDI` `ORI` `XORI` `SLLI` `SRLI` `SRAI` `SLTI` `SLTIU` |
+| Loads | `LB` `LH` `LW` `LBU` `LHU` |
+| Stores | `SB` `SH` `SW` |
+| Branches | `BEQ` `BNE` `BLT` `BGE` `BLTU` `BGEU` |
+| Jumps | `JAL` `JALR` |
+| Upper immediate | `LUI` `AUIPC` |
+
+`FENCE`, `ECALL` and `EBREAK` are not implemented.
+
+## Repository layout
+
+```
+src/
+  riscv_pipeline.v      single-file version of the whole design, top module riscv_pipeline
+  riscv_pipeline_tb.v   testbench skeleton (clock, reset, result monitor)
+  fetch.v  decode.v  execute.v  data_memory.v  write_back_cycle.v
+  control_unit.v  alu.v  reg_file.v  imm_extend.v  hazard.v
+  inst_memory.v  program_counter.v  pc_increment.v  d_ff.v
+  mux2x1.v  mux3x1.v  mux4x1.v
+scripts/
+  run_simulation.sh     Icarus Verilog compile and run script
+Makefile
+```
+
+The instruction memory (`inst_memory.v`) is preloaded with a short branch test program (BEQ, BNE, BLT, BGE, BLTU, BGEU), and the data memory is preloaded with test words.
+
+## Simulation
+
+The design targets [Icarus Verilog](https://github.com/steveicarus/iverilog). Once the memory stage wrapper below is in place, it builds and runs with:
+
+```bash
+iverilog -g2012 -o riscv_pipeline src/riscv_pipeline.v src/riscv_pipeline_tb.v
+vvp riscv_pipeline
+```
+
+## Status and roadmap
+
+All stage and datapath modules are written. Work in progress:
+
+- [ ] Memory stage wrapper that connects `data_memory` to the MEM/WB pipeline registers in the top level
+- [ ] Full-width pipeline registers between stages
+- [ ] Load-use stall and branch flush logic in the hazard unit
+- [ ] Self-checking testbench with a test program and expected register values
+- [ ] Waveform screenshots and results
+
+## Author
+
+**Naveen Pathak** · PhD student in mixed signal design, designing automated layouts of analog and digital circuits.
+GitHub [@naveenrnq](https://github.com/naveenrnq)
