@@ -1,9 +1,9 @@
 module mux2x1(
-    input [31:0] in1, in2,
-    input sel,
-    output [31:0] y
+    input  wire [31:0] in1, in2,
+    input  wire        sel,
+    output wire [31:0] y
 );
 
-    assign y = (sel == 0) ? in1 : in2;
+    assign y = (sel == 1'b0) ? in1 : in2;
 
 endmodule

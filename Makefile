@@ -1,16 +1,22 @@
-CC = iverilog
-VVP = vvp
-SRC = src/top.v src/fetch.v src/decode.v src/execute.v src/data_memory.v src/write_back_cycle.v src/hazard.v src/alu.v src/control_unit.v src/reg_file.v src/inst_memory.v src/imm_extend.v src/mux2x1.v src/mux3x1.v src/mux4x1.v src/d_ff.v src/program_counter.v src/pc_increment.v src/data_Memory.v
-TB = testbench/riscv_pipeline_tb.v
+CC     = iverilog
+VVP    = vvp
+CFLAGS = -g2012 -I src
+SRC    = $(filter-out src/riscv_pipeline_tb.v, $(wildcard src/*.v))
+TB     = src/riscv_pipeline_tb.v
 OUTPUT = riscv_pipeline
 
 all: compile run
 
 compile:
-	$(CC) $(SRC) $(TB) -o $(OUTPUT)
+	$(CC) $(CFLAGS) $(SRC) $(TB) -o $(OUTPUT)
 
 run:
-	$(VVP) $(OUTPUT)
+	$(VVP) -n $(OUTPUT)
+
+wave: all
+	gtkwave riscv_pipeline.vcd
 
 clean:
 	rm -f $(OUTPUT) *.vcd
+
+.PHONY: all compile run wave clean
